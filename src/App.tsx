@@ -24,7 +24,7 @@ import {
 } from './lib/storage';
 import { exportAppToExcel } from './lib/excelExport';
 import { downloadFullBackupImmediately, restoreFullBackupFromJSON, saveAutomaticRestorePoint } from './lib/backupManager';
-import { sendAppNotification, syncDueBillsRecurringReminders, requestNotificationPermission, scheduleTestNotification, checkExactAlarmSetting, openExactAlarmSettings } from './lib/notifications';
+import { sendAppNotification, syncDueBillsRecurringReminders, requestNotificationPermission, scheduleTestNotification, checkExactAlarmSetting, openExactAlarmSettings, toLocalDateStr } from './lib/notifications';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -108,6 +108,7 @@ export default function App() {
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [permStatus, setPermStatus] = useState<'pending' | 'granted' | 'denied'>('pending');
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean>(true);
+  const [reminderVersion, setReminderVersion] = useState(0);
 
   const setEnabledModules = (action: React.SetStateAction<ModuleId[]>) => {
     setData((prev) => ({
@@ -276,25 +277,39 @@ export default function App() {
     saveAllAppData(data);
   }, [data]);
 
-  // Synchronize 2-hour recurring native notifications for unpaid due bills
+  // Listen for changes in reminder days settings
+  useEffect(() => {
+    const handleReminderChanged = () => {
+      setReminderVersion((v) => v + 1);
+    };
+    window.addEventListener('reminder_settings_changed', handleReminderChanged);
+    return () => window.removeEventListener('reminder_settings_changed', handleReminderChanged);
+  }, []);
+
+  // Synchronize native notifications for unpaid due bills respecting Brazilian business days & reminderDays
   useEffect(() => {
     const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
-    const targetDate = new Date();
-    targetDate.setDate(targetDate.getDate() + reminderDays);
-    const targetDateStr = targetDate.toISOString().split('T')[0];
+    const maxHorizonDate = new Date();
+    maxHorizonDate.setDate(maxHorizonDate.getDate() + Math.max(reminderDays, 7));
+    const maxHorizonStr = toLocalDateStr(maxHorizonDate);
 
     const dueBills = (data.bills || []).filter(
-      (b) => (b.status === 'pendente' || b.status === 'atrasado') && getEffectiveDueDate(b.dueDate) <= targetDateStr && b.paymentMethod !== 'SEM PAGAMENTO'
+      (b) =>
+        (b.status === 'pendente' || b.status === 'atrasado') &&
+        getEffectiveDueDate(b.dueDate) <= maxHorizonStr &&
+        b.paymentMethod !== 'SEM PAGAMENTO'
     );
     const dueTx = (data.transactions || []).filter(
-      (t) => t.type === 'despesa' && !t.paid && getEffectiveDueDate(t.date) <= targetDateStr && !t.id.startsWith('tx_auto_bill_')
+      (t) =>
+        t.type === 'despesa' &&
+        !t.paid &&
+        getEffectiveDueDate(t.date) <= maxHorizonStr &&
+        !t.id.startsWith('tx_auto_bill_')
     );
-    const totalDueCount = dueBills.length + dueTx.length;
-    const names = [...dueBills.map((b) => b.title), ...dueTx.map((t) => t.description)];
 
     // Schedule individual native background reminders for each due bill/expense
     syncDueBillsRecurringReminders(dueBills, dueTx);
-  }, [data.bills, data.transactions]);
+  }, [data.bills, data.transactions, reminderVersion]);
 
   // Handle notification action button clicks (e.g. 'Marcar como Paga')
   useEffect(() => {
@@ -311,25 +326,54 @@ export default function App() {
             console.log('Action mark_paid triggered, event:', event);
             setTimeout(() => {
               const todayStr = getTodayStr();
+              const targetBillId = (event.notification as any)?.extra?.billId;
+              const itemType = (event.notification as any)?.extra?.itemType;
+
               setData((prev) => {
-                console.log('Action mark_paid, updating state...');
-                const pendingBills = (prev.bills || []).filter(
-                  (b) => (b.status === 'pendente' || b.status === 'atrasado') && getEffectiveDueDate(b.dueDate) <= todayStr && b.paymentMethod !== 'SEM PAGAMENTO'
-                );
-                if (pendingBills.length === 0) {
-                  console.log('No pending bills found for mark_paid');
-                  return prev;
+                console.log('Action mark_paid, updating state for targetBillId:', targetBillId);
+
+                // If this is a standalone expense transaction
+                if (itemType === 'tx' && targetBillId) {
+                  const txIndex = (prev.transactions || []).findIndex((t) => t.id === targetBillId);
+                  if (txIndex >= 0) {
+                    const tx = prev.transactions![txIndex];
+                    const updatedTx = [...(prev.transactions || [])];
+                    updatedTx[txIndex] = { ...tx, paid: true };
+                    const nextData = { ...prev, transactions: updatedTx };
+                    saveAllAppData(nextData);
+                    sendAppNotification('✅ Despesa Marcada como Paga!', {
+                      body: `A despesa "${tx.description}" (${formatBRL(tx.amount)}) foi quitada direto pela notificação!`,
+                    });
+                    return nextData;
+                  }
                 }
 
-                const targetBill = pendingBills[0];
-                console.log('Target bill:', targetBill);
+                // If this is a bill, locate by billId
+                let targetBill: Bill | undefined;
+                if (targetBillId) {
+                  targetBill = (prev.bills || []).find((b) => b.id === targetBillId);
+                }
+
+                // Fallback to first unpaid bill if not found by exact ID
+                if (!targetBill) {
+                  const pendingBills = (prev.bills || []).filter(
+                    (b) => (b.status === 'pendente' || b.status === 'atrasado') && b.paymentMethod !== 'SEM PAGAMENTO'
+                  );
+                  if (pendingBills.length === 0) {
+                    console.log('No pending bills found for mark_paid');
+                    return prev;
+                  }
+                  targetBill = pendingBills[0];
+                }
+
+                console.log('Target bill to mark paid:', targetBill);
                 const updatedBills = (prev.bills || []).map((b) =>
-                  b.id === targetBill.id ? { ...b, status: 'pago' as const, paidDate: todayStr } : b
+                  b.id === targetBill!.id ? { ...b, status: 'pago' as const, paidDate: todayStr } : b
                 );
 
                 const nextData = { ...prev, bills: updatedBills };
                 saveAllAppData(nextData);
-                console.log('Saved app data');
+                console.log('Saved app data after marking bill paid');
 
                 sendAppNotification('✅ Conta Marcada como Paga!', {
                   body: `A conta "${targetBill.title}" (${formatBRL(targetBill.amount)}) foi quitada direto pela notificação!`,
@@ -356,6 +400,7 @@ export default function App() {
       }
     };
   }, []);
+
 
   // Hardware Back Button: Nunca fecha o app. Volta para a tela inicial se estiver em outra tela/modal.
   useEffect(() => {

@@ -36,6 +36,7 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
 }) => {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedSound, setSelectedSound] = useState<SoundOptionKey>('modern');
+  const [reminderDays, setReminderDays] = useState<number>(3);
 
   // Permission statuses matching the Android system list:
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>('default');
@@ -50,6 +51,10 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
 
   useEffect(() => {
     if (!isOpen) return;
+
+    // Load reminder days
+    const savedReminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
+    setReminderDays(savedReminderDays);
 
     // Load sound prefs
     const savedSound = localStorage.getItem('fin_control_preferred_sound') as SoundOptionKey;
@@ -436,7 +441,6 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
                   { value: 5, label: '5 dias' },
                   { value: 7, label: '7 dias' },
                 ].map((opt) => {
-                  const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
                   const isSelected = reminderDays === opt.value;
                   return (
                     <button
@@ -444,12 +448,12 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
                       type="button"
                       onClick={() => {
                         localStorage.setItem('fin_control_reminder_days_v1', String(opt.value));
-                        // Force state update to re-render buttons
-                        setSoundEnabled(s => s); 
+                        setReminderDays(opt.value);
+                        window.dispatchEvent(new CustomEvent('reminder_settings_changed', { detail: opt.value }));
                       }}
                       className={`px-4 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                         isSelected
-                          ? 'bg-amber-500 border-amber-600 text-slate-950 shadow-md'
+                          ? 'bg-amber-500 border-amber-600 text-slate-950 shadow-md scale-105'
                           : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:border-slate-700'
                       }`}
                     >
@@ -457,6 +461,14 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
                     </button>
                   );
                 })}
+              </div>
+              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-1">
+                <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                  ⚖️ Regra de Dias Úteis (Art. 132 do Código Civil)
+                </div>
+                <p className="text-[10px] text-slate-300 leading-relaxed">
+                  Contas vencendo em sábados, domingos ou feriados nacionais são automaticamente prorrogadas para o <strong>1º dia útil seguinte</strong>. O push notification respeita o prazo legal para que você pague sem juros!
+                </p>
               </div>
               <p className="text-[10px] text-slate-500 italic">
                 O app enviará alertas automáticos 4 vezes ao dia (9h, 13h, 18h e 21h) no período selecionado.
