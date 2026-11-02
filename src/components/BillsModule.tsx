@@ -25,7 +25,7 @@ import {
   ArrowUp
 } from 'lucide-react';
 import { Bill, CategoryScope, Transaction, TransactionCategory, PaymentMethod, isVariableBill } from '../types';
-import { formatBRL, formatDateBR, getDueDateBusinessInfo, getEffectiveDueDate, getTodayStr, formatMonthName } from '../lib/storage';
+import { formatBRL, formatDateBR, getDueDateBusinessInfo, getEffectiveDueDate, getTodayStr, formatMonthName, addExcludedSyncBillKey } from '../lib/storage';
 
 interface BillsModuleProps {
   bills: Bill[];
@@ -86,7 +86,7 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
   // Copiar Contas Mensais states and helpers
   const [isCopySectionOpen, setIsCopySectionOpen] = useState(false);
   const [bankModalItem, setBankModalItem] = useState<{ isOpen: boolean, isPix: boolean, item?: any, isPaid?: boolean }>({ isOpen: false, isPix: false });
-  const [isFiltersExpanded, setIsFiltersExpanded] = useState(true);
+  const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
   const now = new Date();
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const [viewMonthStr, setViewMonthStr] = useState<string>(currentMonthStr);
@@ -95,8 +95,9 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
   useEffect(() => {
     if (onSyncMonthlyBills) {
       const target = viewMonthStr !== 'todos' ? viewMonthStr : currentMonthStr;
+      const isAlreadyReviewed = localStorage.getItem(`fin_synced_reviewed_${target}`) === 'true';
       const result = onSyncMonthlyBills(target);
-      if (result && result.count > 0) {
+      if (result && result.count > 0 && !isAlreadyReviewed) {
         setSyncNotification({
           count: result.count,
           bills: result.syncedBills,
@@ -676,7 +677,7 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
         <button
           type="button"
           onClick={() => setIsFiltersExpanded(!isFiltersExpanded)}
-          className="w-full flex items-center justify-between text-left focus:outline-none"
+          className="w-full flex items-center justify-between text-left focus:outline-none cursor-pointer hover:opacity-90 transition"
         >
           <span className="text-xs font-semibold text-white/50 uppercase tracking-wider">Visualizar</span>
           {isFiltersExpanded ? <ChevronUp className="w-4 h-4 text-white/40" /> : <ChevronDown className="w-4 h-4 text-white/40" />}
@@ -2121,30 +2122,38 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
                             setSyncNotification(prev => {
                               if (!prev) return null;
                               const nextBills = prev.bills.filter(b => b.id !== bill.id);
-                              if (nextBills.length === 0) return null;
+                              if (nextBills.length === 0) {
+                                if (prev.monthStr) {
+                                  localStorage.setItem(`fin_synced_reviewed_${prev.monthStr}`, 'true');
+                                }
+                                return null;
+                              }
                               return { ...prev, bills: nextBills, count: nextBills.length };
                             });
                           }}
                           className="p-1.5 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 rounded-lg transition cursor-pointer"
-                          title="Aceitar Conta"
+                          title="Aceitar Conta para este mês"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm(`Deseja recusar e excluir a conta "${bill.title}" deste mês?`)) {
-                              onDeleteBill(bill.id);
-                              setSyncNotification(prev => {
-                                if (!prev) return null;
-                                const nextBills = prev.bills.filter(b => b.id !== bill.id);
-                                if (nextBills.length === 0) return null;
-                                return { ...prev, bills: nextBills, count: nextBills.length };
-                              });
-                            }
+                            const targetMonth = (bill.dueDate || '').slice(0, 7) || syncNotification.monthStr;
+                            addExcludedSyncBillKey(targetMonth, bill.scope, bill.title);
+                            onDeleteBill(bill.id);
+                            setSyncNotification(prev => {
+                              if (!prev) return null;
+                              const nextBills = prev.bills.filter(b => b.id !== bill.id);
+                              if (nextBills.length === 0) {
+                                localStorage.setItem(`fin_synced_reviewed_${targetMonth}`, 'true');
+                                return null;
+                              }
+                              return { ...prev, bills: nextBills, count: nextBills.length };
+                            });
                           }}
                           className="p-1.5 bg-rose-500/20 text-rose-400 hover:bg-rose-500 hover:text-white rounded-lg transition cursor-pointer"
-                          title="Recusar/Excluir Conta"
+                          title="Recusar e não sincronizar neste mês"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -2157,7 +2166,12 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
 
             <button
               type="button"
-              onClick={() => setSyncNotification(null)}
+              onClick={() => {
+                if (syncNotification) {
+                  localStorage.setItem(`fin_synced_reviewed_${syncNotification.monthStr}`, 'true');
+                }
+                setSyncNotification(null);
+              }}
               className="w-full py-3 bg-white/10 hover:bg-white/20 text-white font-bold rounded-2xl transition cursor-pointer"
             >
               Concluir Revisão

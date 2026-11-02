@@ -24,6 +24,7 @@ const KEYS = {
   COMPANY_DOCUMENTS: 'fin_control_company_documents_v1',
   INCOME_PROFILE: 'fin_control_income_profile_v1',
   REMINDER_DAYS_BEFORE: 'fin_control_reminder_days_v1',
+  EXCLUDED_SYNC_BILLS: 'fin_control_excluded_sync_bills_v1',
 };
 
 export const DEFAULT_INITIAL_COMPANY_PROFILE: CompanyProfile = {
@@ -236,7 +237,10 @@ export function resetSelectedCategories(
     }
   } else {
     if (selection.transactions) localStorage.removeItem(KEYS.TRANSACTIONS);
-    if (selection.bills) localStorage.removeItem(KEYS.BILLS);
+    if (selection.bills) {
+      localStorage.removeItem(KEYS.BILLS);
+      localStorage.removeItem(KEYS.EXCLUDED_SYNC_BILLS);
+    }
     if (selection.homeReadings) localStorage.removeItem(KEYS.HOME_READINGS);
     if (selection.homeTasks) localStorage.removeItem(KEYS.HOME_TASKS);
     if (selection.budgets) localStorage.removeItem(KEYS.BUDGETS);
@@ -373,6 +377,68 @@ export function getBaseBillTitle(title: string): string {
     .trim();
 }
 
+export function getBillSyncKey(month: string, scope?: string, title?: string): string {
+  const cleanMonth = (month || '').trim().slice(0, 7);
+  const cleanScope = (scope || 'casa').toLowerCase().trim();
+  const baseTitle = getBaseBillTitle(title || '').toLowerCase().replace(/\s+/g, ' ');
+  return `${cleanMonth}___${cleanScope}___${baseTitle}`;
+}
+
+export function getExcludedSyncBillKeys(): Set<string> {
+  try {
+    const raw = localStorage.getItem(KEYS.EXCLUDED_SYNC_BILLS);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveExcludedSyncBillKeys(keys: Set<string>): void {
+  try {
+    localStorage.setItem(KEYS.EXCLUDED_SYNC_BILLS, JSON.stringify(Array.from(keys)));
+  } catch (e) {
+    console.error('Failed to save excluded sync bills:', e);
+  }
+}
+
+export function addExcludedSyncBillKey(month: string, scope?: string, title?: string): void {
+  if (!month || !title) return;
+  const cleanMonth = month.trim().slice(0, 7);
+  const cleanScope = (scope || 'casa').toLowerCase().trim();
+  const baseTitle = getBaseBillTitle(title).toLowerCase().replace(/\s+/g, ' ');
+  if (!cleanMonth || !baseTitle) return;
+
+  const keys = getExcludedSyncBillKeys();
+  keys.add(`${cleanMonth}___${cleanScope}___${baseTitle}`);
+  keys.add(`${cleanMonth}___*___${baseTitle}`);
+  saveExcludedSyncBillKeys(keys);
+}
+
+export function removeExcludedSyncBillKey(month: string, scope?: string, title?: string): void {
+  if (!month || !title) return;
+  const cleanMonth = month.trim().slice(0, 7);
+  const cleanScope = (scope || 'casa').toLowerCase().trim();
+  const baseTitle = getBaseBillTitle(title).toLowerCase().replace(/\s+/g, ' ');
+
+  const keys = getExcludedSyncBillKeys();
+  keys.delete(`${cleanMonth}___${cleanScope}___${baseTitle}`);
+  keys.delete(`${cleanMonth}___*___${baseTitle}`);
+  saveExcludedSyncBillKeys(keys);
+}
+
+export function isBillSyncExcluded(month: string, scope?: string, title?: string): boolean {
+  if (!month || !title) return false;
+  const cleanMonth = month.trim().slice(0, 7);
+  const cleanScope = (scope || 'casa').toLowerCase().trim();
+  const baseTitle = getBaseBillTitle(title).toLowerCase().replace(/\s+/g, ' ');
+
+  const keys = getExcludedSyncBillKeys();
+  return keys.has(`${cleanMonth}___${cleanScope}___${baseTitle}`) ||
+         keys.has(`${cleanMonth}___*___${baseTitle}`);
+}
+
 export function syncMonthlyBillsFromPreviousMonth(
   existingBills: Bill[],
   targetMonth: string
@@ -436,6 +502,11 @@ export function syncMonthlyBillsFromPreviousMonth(
     const scopeKey = (prevBill.scope || 'casa').toLowerCase();
     const rawTitle = prevBill.title.trim();
     const baseTitle = rawTitle.replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+
+    // Check if user explicitly excluded/deleted/refused this bill for targetMonth
+    if (isBillSyncExcluded(targetMonth, prevBill.scope, prevBill.title)) {
+      continue;
+    }
 
     // Check installments
     let nextTitle = rawTitle;

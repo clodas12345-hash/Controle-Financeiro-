@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, PlusCircle, Trash2, ChevronDown, Car, Briefcase, Calendar } from 'lucide-react';
+import { X, PlusCircle, Trash2, ChevronDown, Car, Briefcase, Calendar, Camera, Sparkles } from 'lucide-react';
 import {
   Transaction,
   TransactionCategory,
@@ -52,6 +52,46 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [newCategoryText, setNewCategoryText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [isScanningReceipt, setIsScanningReceipt] = useState(false);
+
+  const handleScanReceiptFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsScanningReceipt(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64String = (reader.result as string).split(',')[1];
+        const res = await fetch('/api/scan-receipt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: base64String, mimeType: file.type }),
+        });
+        const data = await res.json();
+        setIsScanningReceipt(false);
+        if (data.success && data.data) {
+          const parsed = data.data;
+          if (parsed.amount) setAmount(parsed.amount);
+          if (parsed.date) setDate(parsed.date);
+          if (parsed.description) setDescription(parsed.description);
+          if (parsed.category) setCategory(parsed.category as TransactionCategory);
+          if (parsed.paymentMethod) {
+            const pm = parsed.paymentMethod;
+            if (['PIX', 'Cartão de Crédito', 'Boleto', 'Débito', 'Dinheiro', 'Transferência'].includes(pm)) {
+              setPaymentMethod(pm as PaymentMethod);
+            }
+          }
+          alert('Cupom escaneado e extraído com sucesso pelo Gemini!');
+        } else {
+          alert('Não foi possível extrair os dados do cupom. Tente novamente.');
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (err: any) {
+      setIsScanningReceipt(false);
+      alert('Erro ao escanear cupom: ' + err.message);
+    }
+  };
 
   React.useEffect(() => {
     try {
@@ -208,6 +248,45 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               Receita (+)
             </button>
           </div>
+
+          {/* Escanear Cupom Fiscal com IA / Câmera */}
+          {type === 'despesa' && (
+            <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-cyan-500/10 p-3.5 rounded-2xl border border-emerald-500/30 flex items-center justify-between shadow-lg">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-emerald-500/20 rounded-xl text-emerald-400">
+                  <Camera className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-white flex items-center gap-1">
+                    <span>Escanear Cupom Fiscal</span>
+                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-mono">IA Gemini</span>
+                  </h4>
+                  <p className="text-[11px] text-white/60">Tire foto do cupom para preencher valor e data automaticamente</p>
+                </div>
+              </div>
+              <label className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5 shadow shrink-0">
+                {isScanningReceipt ? (
+                  <>
+                    <span className="animate-spin">⏳</span>
+                    <span>Lendo...</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Tirar Foto</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleScanReceiptFile}
+                  disabled={isScanningReceipt}
+                />
+              </label>
+            </div>
+          )}
 
           {/* Organização das Entradas por Ônix, 208 e D1 */}
           {type === 'receita' && (

@@ -21,6 +21,8 @@ import {
   formatBRL,
   getEffectiveDueDate,
   syncMonthlyBillsFromPreviousMonth,
+  addExcludedSyncBillKey,
+  removeExcludedSyncBillKey,
 } from './lib/storage';
 import { exportAppToExcel } from './lib/excelExport';
 import { downloadFullBackupImmediately, restoreFullBackupFromJSON, saveAutomaticRestorePoint } from './lib/backupManager';
@@ -759,6 +761,12 @@ export default function App() {
     const today = getTodayStr();
     const items = Array.isArray(billData) ? billData : [billData];
 
+    for (const item of items) {
+      if (item.dueDate && item.title) {
+        removeExcludedSyncBillKey(item.dueDate.slice(0, 7), item.scope, item.title);
+      }
+    }
+
     setData((prev) => {
       let currentBills = [...(prev.bills || [])];
       let currentTransactions = [...(prev.transactions || [])];
@@ -958,6 +966,11 @@ export default function App() {
   // Handler: Delete Bill
   const handleDeleteBill = useCallback((billId: string) => {
     setData((prev) => {
+      const targetBill = (prev.bills || []).find((b) => b.id === billId);
+      if (targetBill && targetBill.dueDate) {
+        const month = targetBill.dueDate.slice(0, 7);
+        addExcludedSyncBillKey(month, targetBill.scope, targetBill.title);
+      }
       const nextData = {
         ...prev,
         bills: (prev.bills || []).filter((b) => b.id !== billId),
@@ -972,6 +985,12 @@ export default function App() {
   const handleDeleteMultipleBills = useCallback((billIds: string[]) => {
     const idSet = new Set(billIds);
     setData((prev) => {
+      (prev.bills || []).forEach((b) => {
+        if (idSet.has(b.id) && b.dueDate) {
+          const month = b.dueDate.slice(0, 7);
+          addExcludedSyncBillKey(month, b.scope, b.title);
+        }
+      });
       const nextData = {
         ...prev,
         bills: (prev.bills || []).filter((b) => !idSet.has(b.id)),
@@ -1618,6 +1637,11 @@ export default function App() {
             onImportMasterBills={handleImportMasterBills}
             onSyncMonthlyBills={handleSyncMonthlyBills}
             onCopyBills={(newBills) => {
+              newBills.forEach((b) => {
+                if (b.dueDate && b.title) {
+                  removeExcludedSyncBillKey(b.dueDate.slice(0, 7), b.scope, b.title);
+                }
+              });
               setData((prev) => ({
                 ...prev,
                 bills: [...prev.bills, ...newBills],

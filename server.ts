@@ -29,6 +29,69 @@ async function startServer() {
     res.sendFile(path.join(publicPath, 'sw.js'));
   });
 
+  app.post("/api/scan-receipt", async (req, res) => {
+    try {
+      const { imageBase64, mimeType } = req.body;
+      if (!imageBase64) {
+        return res.status(400).json({ error: "Imagem não fornecida" });
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        return res.status(500).json({ error: "GEMINI_API_KEY não configurada no servidor." });
+      }
+
+      const ai = new GoogleGenAI({ apiKey });
+
+      const prompt = `
+Você é um especialista em OCR e extração de dados de cupons fiscais, notas fiscais e recibos de compras no Brasil.
+Analise a imagem do cupom fiscal / recibo e extraia as seguintes informações:
+1. "amount": O valor total pago ou da despesa (number, ex: 45.90)
+2. "date": A data da compra ou emissão no formato YYYY-MM-DD (string, se não encontrar use a data de hoje ${new Date().toISOString().slice(0, 10)})
+3. "description": O nome do estabelecimento ou descrição do gasto (string, ex: Supermercado Extra, Padaria Central, Posto Ipiranga)
+4. "category": A categoria mais adequada entre: ["Moradia", "Condomínio", "Energia", "Água/Gás", "Internet/TV", "Supermercado", "Combustível", "Manutenção Carro", "IPVA/Licenciamento", "Seguro Veicular", "Financiamento", "Saúde", "Lazer/Restaurante", "Salário/Renda", "Investimento", "Outros"]
+5. "paymentMethod": Forma de pagamento se visível (PIX, Cartão de Crédito, Dinheiro, Débito, Boleto)
+
+RETORNE APENAS UM OBJETO JSON COM A SEGUINTE ESTRUTURA EXATA (sem markdown):
+{
+  "amount": number | null,
+  "date": string | null,
+  "description": string | null,
+  "category": string | null,
+  "paymentMethod": string | null
+}
+`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: [
+          prompt,
+          { inlineData: { data: imageBase64, mimeType: mimeType || 'image/jpeg' } }
+        ]
+      });
+
+      const rawText = response.text || '';
+      console.log('Scan receipt rawText:', rawText);
+      let parsedData;
+      try {
+        const cleaned = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+        parsedData = JSON.parse(cleaned);
+      } catch (parseErr) {
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          parsedData = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error("Invalid JSON response from AI model");
+        }
+      }
+
+      res.json({ success: true, data: parsedData });
+    } catch (error: any) {
+      console.error("Scan receipt error:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   app.post("/api/parse-receipt", async (req, res) => {
     try {
       const { imageBase64, mimeType } = req.body;
@@ -85,7 +148,7 @@ ATENÇÃO: Números devem ser puros, formato decimal (ex: 129.21). Retorne os da
 `;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-3.8-flash',
         contents: [
           prompt,
           { inlineData: { data: imageBase64, mimeType: mimeType || 'image/jpeg' } }

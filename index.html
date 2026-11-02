@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Controle Financeiro</title>
+    <meta name="description" content="Aplicativo de gestão financeira, controle de contas a pagar, faturamento de mobilidade/entregas, gastos residenciais, manutenção de veículos e armazenamento 100% local com total privacidade." />
+    <meta property="og:title" content="Controle Financeiro" />
+    <meta property="og:description" content="Aplicativo de gestão financeira, controle de contas a pagar, faturamento de mobilidade/entregas, gastos residenciais, manutenção de veículos e armazenamento 100% local com total privacidade." />
+    <script>
+      // Gracefully prevent unhandled rejections from Vite client WebSocket disconnects in iframe preview
+      window.addEventListener('unhandledrejection', function(event) {
+        var msg = (event.reason && (event.reason.message || event.reason.toString())) || '';
+        if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('@vite/client') !== -1) {
+          event.preventDefault();
+        }
+      });
+      window.addEventListener('error', function(event) {
+        var msg = event.message || '';
+        if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('@vite/client') !== -1) {
+          event.preventDefault();
+        }
+      });
+    </script>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
