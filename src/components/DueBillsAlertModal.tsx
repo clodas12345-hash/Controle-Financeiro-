@@ -24,6 +24,8 @@ interface DueBillsAlertModalProps {
   transactions?: Transaction[];
   onPayBill: (billId: string) => void;
   onUpdateTransaction?: (tx: Transaction) => void;
+  onEditBill?: (bill: Bill) => void;
+  onEditTransaction?: (tx: Transaction) => void;
 }
 
 const SUPPRESS_KEY = 'fin_control_suppress_due_alert_date';
@@ -133,6 +135,8 @@ export const DueBillsAlertModal: React.FC<DueBillsAlertModalProps> = ({
   transactions = [],
   onPayBill,
   onUpdateTransaction,
+  onEditBill,
+  onEditTransaction,
 }) => {
   const todayStr = getTodayStr();
 
@@ -363,11 +367,20 @@ export const DueBillsAlertModal: React.FC<DueBillsAlertModalProps> = ({
             return (
               <div
                 key={b.id}
-                className="p-3.5 bg-slate-900/90 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-400/50 transition"
+                onClick={() => {
+                  if (onEditBill) {
+                    onEditBill(b);
+                    setIsOpen(false);
+                  }
+                }}
+                className={`p-3.5 bg-slate-900/90 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-400/80 hover:bg-slate-800/90 transition ${
+                  onEditBill ? 'cursor-pointer group' : ''
+                }`}
+                title={onEditBill ? 'Clique para abrir e editar a conta' : undefined}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-extrabold text-sm text-white">{b.title}</span>
+                    <span className="font-extrabold text-sm text-white group-hover:text-amber-300 transition-colors">{b.title}</span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
                       {b.category}
                     </span>
@@ -411,7 +424,10 @@ export const DueBillsAlertModal: React.FC<DueBillsAlertModalProps> = ({
                     {formatBRL(b.amount)}
                   </span>
                   <button
-                    onClick={() => onPayBill(b.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPayBill(b.id);
+                    }}
                     className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-[0_0_10px_rgba(16,185,129,0.3)] cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4 stroke-[3]" />
@@ -428,11 +444,20 @@ export const DueBillsAlertModal: React.FC<DueBillsAlertModalProps> = ({
             return (
               <div
                 key={t.id}
-                className="p-3.5 bg-slate-900/90 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-400/50 transition"
+                onClick={() => {
+                  if (onEditTransaction) {
+                    onEditTransaction(t);
+                    setIsOpen(false);
+                  }
+                }}
+                className={`p-3.5 bg-slate-900/90 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-400/80 hover:bg-slate-800/90 transition ${
+                  onEditTransaction ? 'cursor-pointer group' : ''
+                }`}
+                title={onEditTransaction ? 'Clique para abrir e editar o lançamento' : undefined}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-extrabold text-sm text-white">{t.description}</span>
+                    <span className="font-extrabold text-sm text-white group-hover:text-amber-300 transition-colors">{t.description}</span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700">
                       {t.category}
                     </span>
@@ -475,12 +500,13 @@ export const DueBillsAlertModal: React.FC<DueBillsAlertModalProps> = ({
                   </span>
                   {onUpdateTransaction && (
                     <button
-                      onClick={() =>
+                      onClick={(e) => {
+                        e.stopPropagation();
                         onUpdateTransaction({
                           ...t,
                           paid: true,
-                        })
-                      }
+                        });
+                      }}
                       className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-[0_0_10px_rgba(16,185,129,0.3)] cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4 stroke-[3]" />

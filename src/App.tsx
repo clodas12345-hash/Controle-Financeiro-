@@ -1744,6 +1744,8 @@ export default function App() {
         transactions={processedTransactions}
         onPayBill={handlePayBill}
         onUpdateTransaction={handleUpdateTransaction}
+        onEditBill={handleEditBill}
+        onEditTransaction={handleEditTransaction}
       />
 
       <ModuleCustomizerModal
