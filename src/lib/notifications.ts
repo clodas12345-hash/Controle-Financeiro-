@@ -3,16 +3,19 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { LOGO_BASE_64 } from './logoBase64';
 import { getDueDateBusinessInfo } from './businessDays';
 
+const HIGH_PRIORITY_CHANNEL_ID = 'lembretes_altos';
+
 export async function initNotificationChannel(): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     try {
       await LocalNotifications.createChannel({
-        id: 'padrao',
-        name: 'Notificações Padrão',
-        description: 'Canal de notificações padrão do app',
+        id: HIGH_PRIORITY_CHANNEL_ID,
+        name: 'Lembretes Críticos',
+        description: 'Canal para notificações que exigem atenção imediata (Som, Vibração e Banner)',
         importance: 5,
         visibility: 1,
         vibration: true,
+        sound: 'default'
       });
 
       await LocalNotifications.registerActionTypes({
@@ -30,7 +33,7 @@ export async function initNotificationChannel(): Promise<void> {
         ],
       });
 
-      console.log('Canal de notificação e Ações configurados com sucesso.');
+      console.log('Canal de alta prioridade e Ações configurados com sucesso.');
     } catch (err) {
       console.warn('Erro ao configurar canal ou ações de notificação:', err);
     }
@@ -48,8 +51,6 @@ export async function requestBatteryOptimizationExemption(): Promise<void> {
   } catch (err) {
     console.warn('Exact alarm setting error:', err);
   }
-
-
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -90,7 +91,7 @@ export async function sendAppNotification(title: string, options?: { body?: stri
             title,
             body: options?.body || '',
             id: options?.id || Math.floor(Math.random() * 1000000) + 1,
-            channelId: 'padrao',
+            channelId: HIGH_PRIORITY_CHANNEL_ID,
             actionTypeId: 'BILL_REMINDER_ACTIONS',
             smallIcon: 'ic_stat_icon',
             largeIcon: 'ic_stat_icon',
@@ -145,7 +146,7 @@ export async function scheduleTestNotification(): Promise<void> {
             id,
             title: 'Teste de Lembrete',
             body: 'Arraste a notificação para baixo para ver o botão "Marcar como Paga".',
-            channelId: 'padrao',
+            channelId: HIGH_PRIORITY_CHANNEL_ID,
             actionTypeId: 'BILL_REMINDER_ACTIONS',
             smallIcon: 'ic_stat_icon',
             largeIcon: 'ic_stat_icon',
@@ -202,7 +203,7 @@ export function addDaysToDateStr(dateStr: string, days: number): string {
 }
 
 export async function syncDueBillsRecurringReminders(dueBills: any[], dueTransactions: any[]): Promise<void> {
-  const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
+  const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 2);
   
   const allItems = [
     ...(dueBills || []).map(b => ({ id: b.id, title: b.title, amount: b.amount, dueDate: b.dueDate, type: 'bill' })),
@@ -309,7 +310,7 @@ export async function syncDueBillsRecurringReminders(dueBills: any[], dueTransac
                   allowWhileIdle: true,
                 },
                 isExactNotification: true,
-                channelId: 'padrao',
+                channelId: HIGH_PRIORITY_CHANNEL_ID,
                 actionTypeId: 'BILL_REMINDER_ACTIONS',
                 smallIcon: 'ic_stat_icon',
                 largeIcon: 'ic_stat_icon',
@@ -329,4 +330,5 @@ export async function syncDueBillsRecurringReminders(dueBills: any[], dueTransac
     }
   }
 }
+
 

@@ -290,7 +290,7 @@ export default function App() {
 
   // Synchronize native notifications for unpaid due bills respecting Brazilian business days & reminderDays
   useEffect(() => {
-    const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
+    const reminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 2);
     const maxHorizonDate = new Date();
     maxHorizonDate.setDate(maxHorizonDate.getDate() + Math.max(reminderDays, 7));
     const maxHorizonStr = toLocalDateStr(maxHorizonDate);
@@ -1037,7 +1037,7 @@ export default function App() {
       { title: 'Internet', day: 15, amount: 65.88, scope: 'casa' as const, category: 'Internet/TV' as const },
       { title: 'Nubank Empresa', day: 16, amount: 0, scope: 'empresa' as const, category: 'Empresa' as const },
       { title: 'MEI', day: 20, amount: 87.05, scope: 'empresa' as const, category: 'Empresa' as const },
-      { title: 'Nubank', day: 25, amount: 2853.89, scope: 'casa' as const, category: 'Fatura de Cartão' as const },
+      { title: 'Nubank', day: 25, amount: 0, scope: 'casa' as const, category: 'Fatura de Cartão' as const },
       { title: 'Luz', day: 28, amount: 0, scope: 'casa' as const, category: 'Energia' as const },
     ];
 

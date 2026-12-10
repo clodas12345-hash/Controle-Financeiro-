@@ -24,7 +24,7 @@ import {
   CopyX,
   ArrowUp
 } from 'lucide-react';
-import { Bill, CategoryScope, Transaction, TransactionCategory, PaymentMethod, isVariableBill } from '../types';
+import { Bill, CategoryScope, Transaction, TransactionCategory, PaymentMethod, isVariableBill, isCreditCardBill } from '../types';
 import { formatBRL, formatDateBR, getDueDateBusinessInfo, getEffectiveDueDate, getTodayStr, formatMonthName, addExcludedSyncBillKey } from '../lib/storage';
 
 interface BillsModuleProps {
@@ -231,9 +231,12 @@ export const BillsModule: React.FC<BillsModuleProps> = memo(({
           // vamos apenas jogar a data pro mês selecionado, mantendo a flexibilidade do usuário.
         }
 
+        const isCC = isCreditCardBill(b.title, b.category) || isVariableBill(b.title, b.category);
+
         const newBill: Bill = {
           ...b,
           id: `bill_copy_${Date.now()}_${index}`,
+          amount: isCC ? 0 : b.amount, // Faturas de cartão de crédito vão zeradas para os próximos meses
           dueDate: newDueDate,
           status: 'pendente' as const,
           paidDate: undefined,

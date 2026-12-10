@@ -1,4 +1,4 @@
-import { Transaction, Bill, HomeUtilityReading, HomeTask, MonthlyBudget, Pet, PetCareRecord, ModuleId, CompanyProfile, CompanyClient, CompanyDocument, isVariableBill } from '../types';
+import { Transaction, Bill, HomeUtilityReading, HomeTask, MonthlyBudget, Pet, PetCareRecord, ModuleId, CompanyProfile, CompanyClient, CompanyDocument, isVariableBill, isCreditCardBill } from '../types';
 import {
   initialHomeReadings,
   initialHomeTasks,
@@ -540,20 +540,30 @@ export function syncMonthlyBillsFromPreviousMonth(
 
     if (existingIndex >= 0) {
       const existing = updatedBills[existingIndex];
-      // Update values according to previous month if 0 or pending fixed bill
-      if (existing.amount === 0 && prevBill.amount > 0) {
-        existing.amount = prevBill.amount;
-        syncedBills.push({ ...existing });
-        changed = true;
-      } else if (
-        existing.status === 'pendente' &&
-        !isVariableBill(existing.title, existing.category) &&
-        prevBill.amount > 0 &&
-        existing.amount !== prevBill.amount
-      ) {
-        existing.amount = prevBill.amount;
-        syncedBills.push({ ...existing });
-        changed = true;
+      const isCCOrVariable = isCreditCardBill(existing.title, existing.category) || isVariableBill(existing.title, existing.category);
+
+      if (isCCOrVariable) {
+        // Faturas de cartão e contas variáveis para o novo mês devem ficar zeradas se ainda pendentes
+        if (existing.status === 'pendente' && isCreditCardBill(existing.title, existing.category) && existing.amount !== 0 && existing.id.startsWith('bill_auto_')) {
+          existing.amount = 0;
+          syncedBills.push({ ...existing });
+          changed = true;
+        }
+      } else {
+        // Contas fixas mantém o valor do mês anterior se estivessem com 0 ou pendentes
+        if (existing.amount === 0 && prevBill.amount > 0) {
+          existing.amount = prevBill.amount;
+          syncedBills.push({ ...existing });
+          changed = true;
+        } else if (
+          existing.status === 'pendente' &&
+          prevBill.amount > 0 &&
+          existing.amount !== prevBill.amount
+        ) {
+          existing.amount = prevBill.amount;
+          syncedBills.push({ ...existing });
+          changed = true;
+        }
       }
     } else {
       // Create new bill for targetMonth
@@ -562,10 +572,12 @@ export function syncMonthlyBillsFromPreviousMonth(
       const targetDay = Math.min(Math.max(isNaN(prevDay) ? 10 : prevDay, 1), maxDays);
       const newDueDate = `${targetMonth}-${String(targetDay).padStart(2, '0')}`;
 
+      const isCCOrVariable = isCreditCardBill(nextTitle, prevBill.category) || isVariableBill(nextTitle, prevBill.category);
+
       const newBill: Bill = {
         id: `bill_auto_${targetMonth}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         title: nextTitle,
-        amount: prevBill.amount, // Valor conforme as contas do mês anterior
+        amount: isCCOrVariable ? 0 : prevBill.amount, // Faturas de cartão de crédito e contas variáveis iniciam zeradas no novo mês
         dueDate: newDueDate,
         category: prevBill.category,
         scope: prevBill.scope || 'casa',

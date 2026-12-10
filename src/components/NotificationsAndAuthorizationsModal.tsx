@@ -36,7 +36,7 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
 }) => {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedSound, setSelectedSound] = useState<SoundOptionKey>('modern');
-  const [reminderDays, setReminderDays] = useState<number>(3);
+  const [reminderDays, setReminderDays] = useState<number>(2);
 
   // Permission statuses matching the Android system list:
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>('default');
@@ -53,7 +53,7 @@ export const NotificationsAndAuthorizationsModal: React.FC<NotificationsAndAutho
     if (!isOpen) return;
 
     // Load reminder days
-    const savedReminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 3);
+    const savedReminderDays = Number(localStorage.getItem('fin_control_reminder_days_v1') || 2);
     setReminderDays(savedReminderDays);
 
     // Load sound prefs

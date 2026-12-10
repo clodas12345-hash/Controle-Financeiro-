@@ -249,18 +249,29 @@ export interface ModuleSetting {
   isRequired?: boolean;
 }
 
-export function isVariableBill(title: string = '', category: string = ''): boolean {
+export function isCreditCardBill(title: string = '', category: string = ''): boolean {
   const t = (title || '').toLowerCase();
   const c = (category || '').toLowerCase();
   return (
     c.includes('fatura') ||
     c.includes('cartão') ||
     c.includes('cartao') ||
-    c.includes('energia') ||
+    t.includes('fatura') ||
     t.includes('cartão') ||
     t.includes('cartao') ||
-    t.includes('fatura') ||
+    t.includes('crédito') ||
+    t.includes('credito')
+  );
+}
+
+export function isVariableBill(title: string = '', category: string = ''): boolean {
+  const t = (title || '').toLowerCase();
+  const c = (category || '').toLowerCase();
+  return (
+    isCreditCardBill(title, category) ||
+    c.includes('energia') ||
     t.includes('energia') ||
     t.includes('luz')
   );
 }
+
